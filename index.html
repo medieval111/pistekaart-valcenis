@@ -17,16 +17,13 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#1d4b86;font:600 17px/1.35 system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 .bar{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px}
-#zoom{right:calc(14px + env(safe-area-inset-right))}
 #sos{left:calc(14px + env(safe-area-inset-left))}
-.bar button,.bar a{min-width:56px;height:56px;padding:0 16px;border:0;border-radius:14px;background:#fff;color:#12305a;font:700 26px/56px system-ui,sans-serif;text-align:center;text-decoration:none;box-shadow:0 2px 8px #0006}
-.bar #all{font-size:17px}
-.bar a{background:#c8102e;color:#fff;font-size:17px}
+.bar a{min-width:56px;height:56px;padding:0 16px;border:0;border-radius:14px;background:#fff;color:#12305a;font:700 26px/56px system-ui,sans-serif;text-align:center;text-decoration:none;box-shadow:0 2px 8px #0006}
+.bar a{background:#c8102e;color:#fff;font-size:19px}
 :focus-visible{outline:3px solid #ffc400;outline-offset:2px}
 #tip{position:fixed;left:14px;right:14px;top:calc(14px + env(safe-area-inset-top));max-width:480px;margin:auto;background:#fff;color:#12305a;border-radius:14px;padding:14px 16px;box-shadow:0 2px 12px #0006;font-weight:500}
 #tip p{margin:0 0 10px}
 #tip button{height:44px;padding:0 18px;margin-right:8px;border:0;border-radius:10px;background:#12305a;color:#fff;font:600 16px system-ui,sans-serif}
-@media(max-width:350px){.bar{gap:6px}.bar button,.bar a{min-width:48px;padding:0 10px}#zoom{right:8px}#sos{left:8px}}
 body{padding-top:env(safe-area-inset-top)}
 .bar{transition:opacity .15s,visibility .15s}
 .kaal .bar{opacity:0;visibility:hidden}
@@ -36,11 +33,8 @@ body{padding-top:env(safe-area-inset-top)}
 </head>
 <body>
 <canvas id="c" role="img" aria-label="Pistekaart van Val Cenis"></canvas>
-<div class="bar" id="sos"><a href="tel:+33479059648" aria-label="Bel de pistehulp">Pistehulp</a></div>
-<div class="bar" id="zoom">
-<button id="all" aria-label="Toon hele kaart">Alles</button><button id="out" aria-label="Uitzoomen">−</button><button id="in" aria-label="Inzoomen">+</button>
-</div>
-<div id="hint" role="status" hidden>Tik op de kaart om de knoppen terug te halen</div>
+<div class="bar" id="sos"><a href="tel:+33479059648" aria-label="SOS: bel de pistehulp">SOS</a></div>
+<div id="hint" role="status" hidden>Tik op de kaart om de SOS-knop terug te halen</div>
 <div id="tip" hidden><p id="how"></p><p id="off">Kaart wordt opgeslagen voor offline gebruik…</p><button id="inst" hidden>Installeer</button><button id="ok">Sluiten</button></div>
 <script>
 const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),img=new Image();
@@ -65,10 +59,10 @@ function draw(){
     g.imageSmoothingQuality='high';g.drawImage(img,x,y,img.width*s,img.height*s)});
 }
 function zoomAt(px,py,n){n=Math.min(maxS(),Math.max(fit(),n));x=px-(px-x)*n/s;y=py-(py-y)*n/s;s=n;clamp();draw()}
-function animate(px,py,to,home){
+function animate(px,py,to){
   cancelAnimationFrame(anim);const from=s,t0=performance.now();
   to=Math.min(maxS(),Math.max(fit(),to));
-  (function f(t){const k=Math.min(1,Math.max(0,(t-t0)/200));zoomAt(px,py,from*Math.pow(to/from,k));if(home){y+=((H-img.height*s)/2-y)*k;clamp()}k<1?anim=requestAnimationFrame(f):save()})(t0);
+  (function f(t){const k=Math.min(1,Math.max(0,(t-t0)/200));zoomAt(px,py,from*Math.pow(to/from,k));k<1?anim=requestAnimationFrame(f):save()})(t0);
 }
 function save(){store.set('view',JSON.stringify([s,(W/2-x)/s,(H/2-y)/s]))}
 function centre(n,cx,cy){s=Math.min(maxS(),Math.max(fit(),n));x=W/2-cx*s;y=H/2-cy*s;clamp();draw()}
@@ -77,7 +71,7 @@ function size(){
   // iOS geeft een app op het beginscherm soms een te lage hoogte: vul dan het hele scherm
   c.style.height='';
   if(ios&&app){const a=screen.width,b=screen.height,full=innerWidth>innerHeight?Math.min(a,b):Math.max(a,b),gap=full-innerHeight;if(gap>0&&gap<=100)c.style.height=full+'px'}
-  W=c.clientWidth;H=c.clientHeight;top0=parseFloat(getComputedStyle(document.body).paddingTop)||0;bot=H-$('zoom').getBoundingClientRect().top+14;
+  W=c.clientWidth;H=c.clientHeight;top0=parseFloat(getComputedStyle(document.body).paddingTop)||0;bot=H-$('sos').getBoundingClientRect().top+14;
   D=Math.min(3,devicePixelRatio||1);c.width=W*D;c.height=H*D;
   if(!img.width)return;
   let v=old;if(!v)try{v=JSON.parse(store.get('view'))}catch{}
@@ -110,7 +104,6 @@ function up(e){
 c.onpointerup=c.onpointercancel=up;
 c.addEventListener('wheel',e=>{e.preventDefault();if(s){zoomAt(e.clientX,e.clientY,s*Math.exp(-e.deltaY/400));save()}},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
-$('in').onclick=()=>s&&animate(W/2,H/2,s*1.7);$('out').onclick=()=>s&&animate(W/2,H/2,s/1.7);$('all').onclick=()=>s&&animate(W/2,H/2,fit(),true);
 addEventListener('resize',size);addEventListener('pagehide',()=>s&&save());
 img.onload=size;img.src='kaart.jpg';size();
 
