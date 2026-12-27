@@ -27,6 +27,10 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 #tip p{margin:0 0 10px}
 #tip button{height:44px;padding:0 18px;margin-right:8px;border:0;border-radius:10px;background:#12305a;color:#fff;font:600 16px system-ui,sans-serif}
 @media(max-width:350px){.bar{gap:6px}.bar button,.bar a{min-width:48px;padding:0 10px}#zoom{right:8px}#sos{left:8px}}
+body{padding-top:env(safe-area-inset-top)}
+.bar{transition:opacity .15s,visibility .15s}
+.kaal .bar{opacity:0;visibility:hidden}
+#hint{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:90vw;padding:10px 16px;border-radius:12px;background:#12305a;color:#fff;font-size:16px;text-align:center;pointer-events:none}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -36,9 +40,13 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 <div class="bar" id="zoom">
 <button id="all" aria-label="Toon hele kaart">Alles</button><button id="out" aria-label="Uitzoomen">−</button><button id="in" aria-label="Inzoomen">+</button>
 </div>
+<div id="hint" role="status" hidden>Tik op de kaart om de knoppen terug te halen</div>
 <div id="tip" hidden><p id="how"></p><p id="off">Kaart wordt opgeslagen voor offline gebruik…</p><button id="inst" hidden>Installeer</button><button id="ok">Sluiten</button></div>
 <script>
 const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),img=new Image();
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const app=matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||navigator.standalone;
+let top0=0,bot=0; // ruimte boven (statusbalk) en onder (knoppen) waar de kaart voorbij mag
 let W,H,D,s=0,x=0,y=0,anim=0,queued=false;
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // s = schaal in css-px per kaart-px; x,y = plek van de linkerbovenhoek
@@ -48,7 +56,7 @@ function clamp(){
   s=Math.min(maxS(),Math.max(fit(),s));
   const w=img.width*s,h=img.height*s;
   x=w<=W?(W-w)/2:Math.min(0,Math.max(W-w,x));
-  y=h<=H?(H-h)/2:Math.min(0,Math.max(H-h,y));
+  y=h<=H-top0-bot?Math.min(H-bot-h,Math.max(top0,(H-h)/2)):Math.min(Math.max(top0,(H-h)/2),Math.max(H-bot-h,y));
 }
 function draw(){
   if(queued)return;queued=true;
@@ -57,16 +65,20 @@ function draw(){
     g.imageSmoothingQuality='high';g.drawImage(img,x,y,img.width*s,img.height*s)});
 }
 function zoomAt(px,py,n){n=Math.min(maxS(),Math.max(fit(),n));x=px-(px-x)*n/s;y=py-(py-y)*n/s;s=n;clamp();draw()}
-function animate(px,py,to){
+function animate(px,py,to,home){
   cancelAnimationFrame(anim);const from=s,t0=performance.now();
   to=Math.min(maxS(),Math.max(fit(),to));
-  (function f(t){const k=Math.min(1,Math.max(0,(t-t0)/200));zoomAt(px,py,from*Math.pow(to/from,k));k<1?anim=requestAnimationFrame(f):save()})(t0);
+  (function f(t){const k=Math.min(1,Math.max(0,(t-t0)/200));zoomAt(px,py,from*Math.pow(to/from,k));if(home){y+=((H-img.height*s)/2-y)*k;clamp()}k<1?anim=requestAnimationFrame(f):save()})(t0);
 }
 function save(){store.set('view',JSON.stringify([s,(W/2-x)/s,(H/2-y)/s]))}
 function centre(n,cx,cy){s=Math.min(maxS(),Math.max(fit(),n));x=W/2-cx*s;y=H/2-cy*s;clamp();draw()}
 function size(){
   const old=s&&[s,(W/2-x)/s,(H/2-y)/s];
-  W=innerWidth;H=innerHeight;D=Math.min(3,devicePixelRatio||1);c.width=W*D;c.height=H*D;
+  // iOS geeft een app op het beginscherm soms een te lage hoogte: vul dan het hele scherm
+  c.style.height='';
+  if(ios&&app){const a=screen.width,b=screen.height,full=innerWidth>innerHeight?Math.min(a,b):Math.max(a,b),gap=full-innerHeight;if(gap>0&&gap<=100)c.style.height=full+'px'}
+  W=c.clientWidth;H=c.clientHeight;top0=parseFloat(getComputedStyle(document.body).paddingTop)||0;bot=H-$('zoom').getBoundingClientRect().top+14;
+  D=Math.min(3,devicePixelRatio||1);c.width=W*D;c.height=H*D;
   if(!img.width)return;
   let v=old;if(!v)try{v=JSON.parse(store.get('view'))}catch{}
   Array.isArray(v)&&v.every(Number.isFinite)?centre(...v):centre(cover(),img.width*.3,img.height/2);
@@ -80,11 +92,16 @@ c.onpointermove=e=>{
   last=e.timeStamp;moved+=Math.hypot(dx,dy);x+=dx;y+=dy;vx=.7*dx/dt+.3*vx;vy=.7*dy/dt+.3*vy;
   if(b[2]>0&&n[2]>0)zoomAt(n[0],n[1],s*n[2]/b[2]);else{clamp();draw()}
 };
+let single=0,hintT=0;
+function toggle(){
+  const kaal=document.body.classList.toggle('kaal');
+  clearTimeout(hintT);$('hint').hidden=!kaal;if(kaal)hintT=setTimeout(()=>$('hint').hidden=true,2500);
+}
 function up(e){
   if(!P.delete(e.pointerId)||P.size||!s)return;
   if(e.type==='pointerup'&&moved<10){
-    if(tap&&e.timeStamp-tap[2]<320&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<40){tap=null;return animate(e.clientX,e.clientY,s>=maxS()*.95?cover():s*2.2)}
-    tap=[e.clientX,e.clientY,e.timeStamp];return;
+    if(tap&&e.timeStamp-tap[2]<320&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<40){tap=null;clearTimeout(single);return animate(e.clientX,e.clientY,s>=maxS()*.95?cover():s*2.2)}
+    tap=[e.clientX,e.clientY,e.timeStamp];single=setTimeout(toggle,330);return;
   }
   if(e.timeStamp-last>60||moved>=99&&Math.hypot(vx,vy)<.1){save();return}
   let t=performance.now();
@@ -93,12 +110,10 @@ function up(e){
 c.onpointerup=c.onpointercancel=up;
 c.addEventListener('wheel',e=>{e.preventDefault();if(s){zoomAt(e.clientX,e.clientY,s*Math.exp(-e.deltaY/400));save()}},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
-$('in').onclick=()=>s&&animate(W/2,H/2,s*1.7);$('out').onclick=()=>s&&animate(W/2,H/2,s/1.7);$('all').onclick=()=>s&&animate(W/2,H/2,fit());
+$('in').onclick=()=>s&&animate(W/2,H/2,s*1.7);$('out').onclick=()=>s&&animate(W/2,H/2,s/1.7);$('all').onclick=()=>s&&animate(W/2,H/2,fit(),true);
 addEventListener('resize',size);addEventListener('pagehide',()=>s&&save());
 img.onload=size;img.src='kaart.jpg';size();
 
-const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const app=matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||navigator.standalone;
 $('how').textContent=ios?'Zet op je beginscherm: tik in Safari op Deel en kies "Zet op beginscherm". Open de app daarna één keer met internet.':'Zet op je beginscherm: open het browsermenu (⋮) en kies "Toevoegen aan startscherm" of "App installeren".';
 if(!app&&!store.get('tip'))$('tip').hidden=false;
 $('ok').onclick=()=>{$('tip').hidden=true;store.set('tip','1')};
