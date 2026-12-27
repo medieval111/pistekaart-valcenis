@@ -27,15 +27,40 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 body{padding-top:env(safe-area-inset-top)}
 .bar{transition:opacity .15s,visibility .15s}
 .kaal .bar{opacity:0;visibility:hidden}
-#hint{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:90vw;padding:10px 16px;border-radius:12px;background:#12305a;color:#fff;font-size:16px;text-align:center;pointer-events:none}
+#hint{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:90vw;padding:10px 16px;border-radius:12px;background:#12305a;color:#fff;font-size:16px;text-align:center;pointer-events:none}
+html{-webkit-touch-callout:none}
+#pins{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.pin{position:absolute;left:0;top:0;width:0;height:0;padding:0;border:0;background:none;font:700 15px/1.2 system-ui,sans-serif}
+.pin svg{position:absolute;left:-22px;top:-54px;width:44px;height:54px;pointer-events:auto;filter:drop-shadow(0 2px 3px #0008)}
+.pin span{position:absolute;bottom:58px;left:0;transform:translateX(-50%);width:max-content;max-width:200px;padding:6px 10px;border-radius:9px;background:#12305a;color:#fff;pointer-events:auto;box-shadow:0 2px 6px #0006;overflow-wrap:anywhere}
+#sheet{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));max-width:480px;margin:auto;padding:14px 16px 16px;border-radius:16px;background:#fff;color:#12305a;box-shadow:0 4px 20px #0007}
+#sheet h2{margin:0 0 10px;font-size:20px;overflow-wrap:anywhere}
+#sheet label{display:block;margin:0 0 10px;font-size:15px}
+#sheet input{display:block;width:100%;height:48px;margin-top:4px;padding:0 12px;border:2px solid #9fb2cc;border-radius:10px;background:#fff;color:#12305a;font:600 17px system-ui,sans-serif;-webkit-appearance:none;appearance:none;text-align:left;-webkit-user-select:text;user-select:text}
+#sheet #pt{display:flex;align-items:center}
+#sheet button{height:50px;padding:0 14px;border:0;border-radius:11px;background:#dfe8f4;color:#12305a;font:600 16px system-ui,sans-serif}
+#chips,.acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#chips button{height:44px}
+.acts{margin:4px 0 0}
+#share{flex:1;background:#12305a!important;color:#fff!important}
+#sheet #paste{width:100%;margin-top:8px;height:44px;background:none;text-decoration:underline;font-size:15px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <canvas id="c" role="img" aria-label="Pistekaart van Val Cenis"></canvas>
+<div id="pins"></div>
 <div class="bar" id="sos"><a href="tel:+33479059648" aria-label="SOS: bel de pistehulp">SOS</a></div>
-<div id="hint" role="status" hidden>Tik op de kaart om de SOS-knop terug te halen</div>
-<div id="tip" hidden><p id="how"></p><p id="off">Kaart wordt opgeslagen voor offline gebruik…</p><button id="inst" hidden>Installeer</button><button id="ok">Sluiten</button></div>
+<div id="hint" role="status" hidden></div>
+<form id="sheet" hidden>
+<h2 id="st">Hier afspreken</h2>
+<div id="edit"><div id="chips"><button type="button">Lunch</button><button type="button">Koffie</button><button type="button">Verzamelen</button><button type="button">Après-ski</button></div>
+<label>Wat<input id="pn" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="Bijvoorbeeld lunch"></label>
+<label>Hoe laat (mag leeg)<input id="pt" type="time"></label></div>
+<div class="acts"><button id="no" type="button">Annuleer</button><button id="share" type="submit">Deel met de groep</button></div>
+<button id="paste" type="button">Afspraak uit WhatsApp plakken</button>
+</form>
+<div id="tip" hidden><p id="how"></p><p>Afspreken? Houd je vinger op de plek op de kaart.</p><p id="off">Kaart wordt opgeslagen voor offline gebruik…</p><button id="inst" hidden>Installeer</button><button id="ok">Sluiten</button></div>
 <script>
 const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),img=new Image();
 const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -56,7 +81,7 @@ function draw(){
   if(queued)return;queued=true;
   requestAnimationFrame(()=>{queued=false;if(!s)return;
     g.setTransform(D,0,0,D,0,0);g.fillStyle='#1d4b86';g.fillRect(0,0,W,H);
-    g.imageSmoothingQuality='high';g.drawImage(img,x,y,img.width*s,img.height*s)});
+    g.imageSmoothingQuality='high';g.drawImage(img,x,y,img.width*s,img.height*s);placePins()});
 }
 function zoomAt(px,py,n){n=Math.min(maxS(),Math.max(fit(),n));x=px-(px-x)*n/s;y=py-(py-y)*n/s;s=n;clamp();draw()}
 function animate(px,py,to){
@@ -64,7 +89,7 @@ function animate(px,py,to){
   to=Math.min(maxS(),Math.max(fit(),to));
   (function f(t){const k=Math.min(1,Math.max(0,(t-t0)/200));zoomAt(px,py,from*Math.pow(to/from,k));k<1?anim=requestAnimationFrame(f):save()})(t0);
 }
-function save(){store.set('view',JSON.stringify([s,(W/2-x)/s,(H/2-y)/s]))}
+function save(){store.set('view26',JSON.stringify([s,(W/2-x)/s,(H/2-y)/s]))}
 function centre(n,cx,cy){s=Math.min(maxS(),Math.max(fit(),n));x=W/2-cx*s;y=H/2-cy*s;clamp();draw()}
 function size(){
   const old=s&&[s,(W/2-x)/s,(H/2-y)/s];
@@ -74,11 +99,11 @@ function size(){
   W=c.clientWidth;H=c.clientHeight;top0=parseFloat(getComputedStyle(document.body).paddingTop)||0;bot=H-$('sos').getBoundingClientRect().top+14;
   D=Math.min(3,devicePixelRatio||1);c.width=W*D;c.height=H*D;
   if(!img.width)return;
-  let v=old;if(!v)try{v=JSON.parse(store.get('view'))}catch{}
-  Array.isArray(v)&&v.every(Number.isFinite)?centre(...v):centre(cover(),img.width*.3,img.height/2);
+  let v=old;if(!v)try{v=JSON.parse(store.get('view26'))}catch{}
+  Array.isArray(v)&&v.every(Number.isFinite)?centre(...v):centre(H/1180,850,1010);
 }
-const P=new Map();let vx=0,vy=0,last=0,moved=0,tap=null;
-c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);cancelAnimationFrame(anim);if(!P.size)moved=0;else moved=99;P.set(e.pointerId,[e.clientX,e.clientY]);vx=vy=0;last=e.timeStamp};
+const P=new Map();let hold=0,vx=0,vy=0,last=0,moved=0,tap=null;
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);cancelAnimationFrame(anim);if(!P.size)moved=0;else{moved=99}clearTimeout(hold);if(!P.size)hold=setTimeout(()=>{if(P.size===1&&moved<10){moved=99;vx=vy=0;newPin(e.clientX,e.clientY)}},550);P.set(e.pointerId,[e.clientX,e.clientY]);vx=vy=0;last=e.timeStamp};
 c.onpointermove=e=>{
   const p=P.get(e.pointerId);if(!p||!s)return;
   const a=[...P.values()].slice(0,2),m=()=>a.length>1?[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])]:[a[0][0],a[0][1],0];
@@ -87,12 +112,14 @@ c.onpointermove=e=>{
   if(b[2]>0&&n[2]>0)zoomAt(n[0],n[1],s*n[2]/b[2]);else{clamp();draw()}
 };
 let single=0,hintT=0;
+function hint(t,ms=2500){clearTimeout(hintT);$('hint').textContent=t;$('hint').hidden=!t;if(t)hintT=setTimeout(()=>$('hint').hidden=true,ms)}
 function toggle(){
+  if(!$('sheet').hidden){closeSheet();return}
   const kaal=document.body.classList.toggle('kaal');
-  clearTimeout(hintT);$('hint').hidden=!kaal;if(kaal)hintT=setTimeout(()=>$('hint').hidden=true,2500);
+  hint(kaal?'Tik op de kaart om de SOS-knop terug te halen':'');
 }
 function up(e){
-  if(!P.delete(e.pointerId)||P.size||!s)return;
+  clearTimeout(hold);if(!P.delete(e.pointerId)||P.size||!s)return;
   if(e.type==='pointerup'&&moved<10){
     if(tap&&e.timeStamp-tap[2]<320&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<40){tap=null;clearTimeout(single);return animate(e.clientX,e.clientY,s>=maxS()*.95?cover():s*2.2)}
     tap=[e.clientX,e.clientY,e.timeStamp];single=setTimeout(toggle,330);return;
@@ -102,10 +129,63 @@ function up(e){
   (function f(n){const d=Math.max(0,n-t);t=n;x+=vx*d;y+=vy*d;const q=Math.exp(-d/250);vx*=q;vy*=q;clamp();draw();Math.hypot(vx,vy)>.02?anim=requestAnimationFrame(f):save()})(t);
 }
 c.onpointerup=c.onpointercancel=up;
+// Voorkomt dat loslaten na vasthouden telt als tik op het scherm dat net verscheen
+c.addEventListener('touchend',e=>e.preventDefault(),{passive:false});
 c.addEventListener('wheel',e=>{e.preventDefault();if(s){zoomAt(e.clientX,e.clientY,s*Math.exp(-e.deltaY/400));save()}},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
+// --- Hier afspreken ---
+const MAP='26',day=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+let pins=[],draft=null,open=null;
+try{pins=(JSON.parse(store.get('pins'))||[]).filter(p=>p.m===MAP&&p.d===day()&&Number.isFinite(p.x)&&Number.isFinite(p.y))}catch{}
+const savePins=()=>store.set('pins',JSON.stringify(pins)),label=p=>[p.n||'Afspreken',p.t].filter(Boolean).join(' ');
+function renderPins(){
+  $('pins').replaceChildren(...[...pins,...(draft?[draft]:[])].map(p=>{
+    const b=document.createElement('button');b.className='pin';b.type='button';b.setAttribute('aria-label','Afspraak: '+label(p));
+    b.innerHTML='<svg viewBox="0 0 44 54"><path d="M22 53C16 41 3 34 3 20a19 19 0 0 1 38 0c0 14-13 21-19 33z" fill="#e6007e" stroke="#fff" stroke-width="3"/><circle cx="22" cy="20" r="7" fill="#fff"/></svg>';
+    if(p!==draft){const l=document.createElement('span');l.textContent=label(p);b.append(l);b.onclick=()=>showPin(p)}
+    b.p=p;return b}));placePins();
+}
+function placePins(){for(const b of $('pins').children)b.style.transform=`translate(${x+b.p.x*s}px,${y+b.p.y*s}px)`}
+function look(p,n=s){centre(n,p.x,p.y);y+=H*.2;clamp();draw();save()}
+function sheet(isNew,t){$('sheet').hidden=false;$('st').textContent=t;$('edit').hidden=$('paste').hidden=!isNew;$('no').textContent=isNew?'Annuleer':'Verwijder';$('tip').hidden=true;hint('')}
+function closeSheet(){$('sheet').hidden=true;draft=open=null;document.activeElement?.blur();scrollTo(0,0);renderPins()}
+function newPin(px,py){
+  const mx=(px-x)/s,my=(py-y)/s;if(mx<0||my<0||mx>img.width||my>img.height)return;
+  navigator.vibrate?.(30);store.set('held','1');open=null;draft={x:Math.round(mx),y:Math.round(my),n:'',t:'',d:day(),m:MAP};
+  $('pn').value=$('pt').value='';sheet(true,'Hier afspreken');renderPins();
+  const low=$('sheet').getBoundingClientRect().bottom+66;if(py<low){y+=Math.min(low,H-20)-py;clamp();draw()}
+}
+function showPin(p){draft=null;open=p;sheet(false,label(p));renderPins()}
+$('chips').onclick=e=>{if(e.target.type==='button')$('pn').value=e.target.textContent};
+$('no').onclick=()=>{if(open){pins=pins.filter(p=>p!==open);savePins()}closeSheet()};
+const link=p=>location.href.split('#')[0].split('?')[0]+'#'+new URLSearchParams({x:p.x,y:p.y,n:p.n,t:p.t,d:p.d,m:p.m});
+$('sheet').onsubmit=async e=>{
+  e.preventDefault();let p=open;
+  if(!p){p=draft;if(!p)return;p.n=$('pn').value.trim();p.t=$('pt').value;pins.push(p);savePins()}
+  closeSheet();
+  const text=`📍 ${p.n||'Hier afspreken'}${p.t?' om '+p.t:''}\nTik voor de plek op de pistekaart:\n${link(p)}`;
+  try{if(!navigator.share)throw 0;await navigator.share({text})}
+  catch(err){if(err?.name!=='AbortError')location.href='https://wa.me/?text='+encodeURIComponent(text)}
+};
+// Leest een gedeelde afspraak; de gegevens komen van buiten, dus alles controleren
+function readPin(str){
+  const q=new URLSearchParams(str.slice(str.indexOf('#')+1).split(/\s/)[0]);if(!str.includes('#')||!q.has('x')||!q.has('y'))return false;
+  const p={x:+q.get('x'),y:+q.get('y'),n:(q.get('n')||'').slice(0,40),t:/^\d\d:\d\d$/.test(q.get('t'))?q.get('t'):'',d:q.get('d'),m:q.get('m')};
+  if(p.m!==MAP){hint('Deze afspraak hoort bij een andere versie van de kaart',5000);return true}
+  if(!(p.x>=0&&p.y>=0&&p.x<=img.width&&p.y<=img.height)||!/^\d{4}-\d\d-\d\d$/.test(p.d))return false;
+  if(p.d!==day()){hint(`Deze afspraak was voor ${p.d.split('-').reverse().slice(0,2).join('-')}`,5000);return true}
+  const had=pins.find(o=>o.x===p.x&&o.y===p.y&&o.n===p.n&&o.t===p.t);if(!had){pins.push(p);savePins()}
+  $('sheet').hidden=true;draft=open=null;renderPins();look(p,Math.max(s,H/900));hint('');return true;
+}
+$('paste').onclick=async()=>{
+  try{if(!readPin(await navigator.clipboard.readText()))hint('Kopieer eerst het WhatsApp-bericht met de afspraak',4000)}
+  catch{hint('Plakken lukte niet. Geef toestemming en probeer opnieuw.',4000)}
+};
+function fromLink(){if(location.hash.length>1&&readPin(location.hash))history.replaceState(null,'',location.pathname)}
+addEventListener('hashchange',fromLink);addEventListener('contextmenu',e=>{if(e.target===c)e.preventDefault()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pins.some(p=>p.d!==day())){pins=pins.filter(p=>p.d===day());savePins();renderPins()}});
 addEventListener('resize',size);addEventListener('pagehide',()=>s&&save());
-img.onload=size;img.src='kaart.jpg';size();
+img.onload=()=>{size();renderPins();fromLink();if($('tip').hidden&&!store.get('held')&&$('hint').hidden)hint('Houd je vinger op de kaart om af te spreken',4500)};img.src='kaart.jpg';size();
 
 $('how').textContent=ios?'Zet op je beginscherm: tik in Safari op Deel en kies "Zet op beginscherm". Open de app daarna één keer met internet.':'Zet op je beginscherm: open het browsermenu (⋮) en kies "Toevoegen aan startscherm" of "App installeren".';
 if(!app&&!store.get('tip'))$('tip').hidden=false;
@@ -113,6 +193,8 @@ $('ok').onclick=()=>{$('tip').hidden=true;store.set('tip','1')};
 let ask;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;$('inst').hidden=false});
 $('inst').onclick=()=>{ask.prompt();$('inst').hidden=true};
 if('serviceWorker'in navigator){
+  // nieuwe versie binnen? Meteen verversen, behalve als je iets aan het invullen bent
+  if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if($('sheet').hidden)location.reload()});
   navigator.serviceWorker.register('sw.js').catch(()=>$('off').textContent='Offline opslaan is niet gelukt. Open de pagina opnieuw met internet.');
   navigator.serviceWorker.ready.then(()=>$('off').textContent='✓ De kaart werkt nu ook zonder internet.');
 }else $('off').textContent='Deze browser kan de kaart niet offline opslaan.';
