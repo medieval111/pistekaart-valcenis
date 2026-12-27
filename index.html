@@ -19,6 +19,10 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 .bar{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px}
 #sos{left:calc(14px + env(safe-area-inset-left))}
 .bar a{min-width:56px;height:56px;padding:0 16px;border:0;border-radius:14px;background:#fff;color:#12305a;font:700 26px/56px system-ui,sans-serif;text-align:center;text-decoration:none;box-shadow:0 2px 8px #0006}
+#rechts{right:calc(14px + env(safe-area-inset-right))}
+.bar button{min-width:56px;height:56px;padding:0 16px;border:0;border-radius:14px;background:#fff;color:#12305a;font:700 17px system-ui,sans-serif;box-shadow:0 2px 8px #0006;display:flex;align-items:center;justify-content:center}
+#plek{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:9px 15px;border-radius:12px;background:#12305a;color:#fff;font-size:16px;text-align:center;pointer-events:none;box-shadow:0 2px 8px #0005}
+#bron{position:fixed;bottom:calc(1px + env(safe-area-inset-bottom));left:16px;font-size:10px;font-weight:500;color:#12305a;pointer-events:none;text-shadow:0 0 3px #fff,0 0 3px #fff}
 .bar a{background:#c8102e;color:#fff;font-size:19px}
 :focus-visible{outline:3px solid #ffc400;outline-offset:2px}
 #tip{position:fixed;left:14px;right:14px;top:calc(14px + env(safe-area-inset-top));max-width:480px;margin:auto;background:#fff;color:#12305a;border-radius:14px;padding:14px 16px;box-shadow:0 2px 12px #0006;font-weight:500}
@@ -51,6 +55,9 @@ html{-webkit-touch-callout:none}
 <canvas id="c" role="img" aria-label="Pistekaart van Val Cenis"></canvas>
 <div id="pins"></div>
 <div class="bar" id="sos"><a href="tel:+33479059648" aria-label="SOS: bel de pistehulp">SOS</a></div>
+<div class="bar" id="rechts"><button id="volg" type="button" hidden aria-label="Ga naar mijn plek"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3L13.5 21z" fill="currentColor"/></svg></button><button id="wissel" type="button">Waar ben ik?</button></div>
+<div id="plek" role="status" hidden></div>
+<div id="bron" hidden>© OpenStreetMap · Overture Maps</div>
 <div id="hint" role="status" hidden></div>
 <form id="sheet" hidden>
 <h2 id="st">Hier afspreken</h2>
@@ -62,7 +69,8 @@ html{-webkit-touch-callout:none}
 </form>
 <div id="tip" hidden><p id="how"></p><p>Afspreken? Houd je vinger op de plek op de kaart.</p><p id="off">Kaart wordt opgeslagen voor offline gebruik…</p><button id="inst" hidden>Installeer</button><button id="ok">Sluiten</button></div>
 <script>
-const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),img=new Image();
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),PISTE={id:'26',key:'view26',img:new Image(),start:()=>[H/1180,850,1010],max:2},BOVEN={id:'vc1',key:'viewvc1',img:new Image(),start:()=>[H/1250,1010,800],max:4};
+let kaart=PISTE,img=PISTE.img;
 const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const app=matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||navigator.standalone;
 let top0=0,bot=0; // ruimte boven (statusbalk) en onder (knoppen) waar de kaart voorbij mag
@@ -70,7 +78,7 @@ let W,H,D,s=0,x=0,y=0,anim=0,queued=false;
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // s = schaal in css-px per kaart-px; x,y = plek van de linkerbovenhoek
 const fit=()=>Math.min(W/img.width,H/img.height),cover=()=>Math.max(W/img.width,H/img.height);
-const maxS=()=>Math.max(2,cover()*3);
+const maxS=()=>Math.max(kaart.max,cover()*3);
 function clamp(){
   s=Math.min(maxS(),Math.max(fit(),s));
   const w=img.width*s,h=img.height*s;
@@ -81,7 +89,7 @@ function draw(){
   if(queued)return;queued=true;
   requestAnimationFrame(()=>{queued=false;if(!s)return;
     g.setTransform(D,0,0,D,0,0);g.fillStyle='#1d4b86';g.fillRect(0,0,W,H);
-    g.imageSmoothingQuality='high';g.drawImage(img,x,y,img.width*s,img.height*s);placePins()});
+    g.imageSmoothingQuality='high';g.drawImage(img,x,y,img.width*s,img.height*s);if(kaart===BOVEN)tekenBoven();placePins()});
 }
 function zoomAt(px,py,n){n=Math.min(maxS(),Math.max(fit(),n));x=px-(px-x)*n/s;y=py-(py-y)*n/s;s=n;clamp();draw()}
 function animate(px,py,to){
@@ -89,7 +97,7 @@ function animate(px,py,to){
   to=Math.min(maxS(),Math.max(fit(),to));
   (function f(t){const k=Math.min(1,Math.max(0,(t-t0)/200));zoomAt(px,py,from*Math.pow(to/from,k));k<1?anim=requestAnimationFrame(f):save()})(t0);
 }
-function save(){store.set('view26',JSON.stringify([s,(W/2-x)/s,(H/2-y)/s]))}
+function save(){store.set(kaart.key,JSON.stringify([s,(W/2-x)/s,(H/2-y)/s]))}
 function centre(n,cx,cy){s=Math.min(maxS(),Math.max(fit(),n));x=W/2-cx*s;y=H/2-cy*s;clamp();draw()}
 function size(){
   const old=s&&[s,(W/2-x)/s,(H/2-y)/s];
@@ -99,8 +107,8 @@ function size(){
   W=c.clientWidth;H=c.clientHeight;top0=parseFloat(getComputedStyle(document.body).paddingTop)||0;bot=H-$('sos').getBoundingClientRect().top+14;
   D=Math.min(3,devicePixelRatio||1);c.width=W*D;c.height=H*D;
   if(!img.width)return;
-  let v=old;if(!v)try{v=JSON.parse(store.get('view26'))}catch{}
-  Array.isArray(v)&&v.every(Number.isFinite)?centre(...v):centre(H/1180,850,1010);
+  let v=old;if(!v)try{v=JSON.parse(store.get(kaart.key))}catch{}
+  Array.isArray(v)&&v.every(Number.isFinite)?centre(...v):centre(...kaart.start());
 }
 const P=new Map();let hold=0,vx=0,vy=0,last=0,moved=0,tap=null;
 c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);cancelAnimationFrame(anim);if(!P.size)moved=0;else{moved=99}clearTimeout(hold);if(!P.size)hold=setTimeout(()=>{if(P.size===1&&moved<10){moved=99;vx=vy=0;newPin(e.clientX,e.clientY)}},550);P.set(e.pointerId,[e.clientX,e.clientY]);vx=vy=0;last=e.timeStamp};
@@ -113,16 +121,17 @@ c.onpointermove=e=>{
 };
 let single=0,hintT=0;
 function hint(t,ms=2500){clearTimeout(hintT);$('hint').textContent=t;$('hint').hidden=!t;if(t)hintT=setTimeout(()=>$('hint').hidden=true,ms)}
-function toggle(){
+function toggle(X,Y){
+  if($('sheet').hidden&&kaart===BOVEN&&tikPunt(X,Y))return;
   if(!$('sheet').hidden){closeSheet();return}
   const kaal=document.body.classList.toggle('kaal');
-  hint(kaal?'Tik op de kaart om de SOS-knop terug te halen':'');
+  hint(kaal?'Tik op de kaart om de knoppen terug te halen':'');
 }
 function up(e){
   clearTimeout(hold);if(!P.delete(e.pointerId)||P.size||!s)return;
   if(e.type==='pointerup'&&moved<10){
     if(tap&&e.timeStamp-tap[2]<320&&Math.hypot(e.clientX-tap[0],e.clientY-tap[1])<40){tap=null;clearTimeout(single);return animate(e.clientX,e.clientY,s>=maxS()*.95?cover():s*2.2)}
-    tap=[e.clientX,e.clientY,e.timeStamp];single=setTimeout(toggle,330);return;
+    tap=[e.clientX,e.clientY,e.timeStamp];single=setTimeout(toggle,330,e.clientX,e.clientY);return;
   }
   if(e.timeStamp-last>60||moved>=99&&Math.hypot(vx,vy)<.1){save();return}
   let t=performance.now();
@@ -134,12 +143,12 @@ c.addEventListener('touchend',e=>e.preventDefault(),{passive:false});
 c.addEventListener('wheel',e=>{e.preventDefault();if(s){zoomAt(e.clientX,e.clientY,s*Math.exp(-e.deltaY/400));save()}},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 // --- Hier afspreken ---
-const MAP='26',day=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+const day=(d=new Date())=>[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 let pins=[],draft=null,open=null;
-try{pins=(JSON.parse(store.get('pins'))||[]).filter(p=>p.m===MAP&&p.d===day()&&Number.isFinite(p.x)&&Number.isFinite(p.y))}catch{}
+try{pins=(JSON.parse(store.get('pins'))||[]).filter(p=>(p.m==='26'||p.m==='vc1')&&p.d===day()&&Number.isFinite(p.x)&&Number.isFinite(p.y))}catch{}
 const savePins=()=>store.set('pins',JSON.stringify(pins)),label=p=>[p.n||'Afspreken',p.t].filter(Boolean).join(' ');
 function renderPins(){
-  $('pins').replaceChildren(...[...pins,...(draft?[draft]:[])].map(p=>{
+  $('pins').replaceChildren(...[...pins,...(draft?[draft]:[])].filter(p=>p.m===kaart.id).map(p=>{
     const b=document.createElement('button');b.className='pin';b.type='button';b.setAttribute('aria-label','Afspraak: '+label(p));
     b.innerHTML='<svg viewBox="0 0 44 54"><path d="M22 53C16 41 3 34 3 20a19 19 0 0 1 38 0c0 14-13 21-19 33z" fill="#e6007e" stroke="#fff" stroke-width="3"/><circle cx="22" cy="20" r="7" fill="#fff"/></svg>';
     if(p!==draft){const l=document.createElement('span');l.textContent=label(p);b.append(l);b.onclick=()=>showPin(p)}
@@ -151,7 +160,7 @@ function sheet(isNew,t){$('sheet').hidden=false;$('st').textContent=t;$('edit').
 function closeSheet(){$('sheet').hidden=true;draft=open=null;document.activeElement?.blur();scrollTo(0,0);renderPins()}
 function newPin(px,py){
   const mx=(px-x)/s,my=(py-y)/s;if(mx<0||my<0||mx>img.width||my>img.height)return;
-  navigator.vibrate?.(30);store.set('held','1');open=null;draft={x:Math.round(mx),y:Math.round(my),n:'',t:'',d:day(),m:MAP};
+  navigator.vibrate?.(30);store.set('held','1');open=null;draft={x:Math.round(mx),y:Math.round(my),n:'',t:'',d:day(),m:kaart.id};
   $('pn').value=$('pt').value='';sheet(true,'Hier afspreken');renderPins();
   const low=$('sheet').getBoundingClientRect().bottom+66;if(py<low){y+=Math.min(low,H-20)-py;clamp();draw()}
 }
@@ -171,21 +180,132 @@ $('sheet').onsubmit=async e=>{
 function readPin(str){
   const q=new URLSearchParams(str.slice(str.indexOf('#')+1).split(/\s/)[0]);if(!str.includes('#')||!q.has('x')||!q.has('y'))return false;
   const p={x:+q.get('x'),y:+q.get('y'),n:(q.get('n')||'').slice(0,40),t:/^\d\d:\d\d$/.test(q.get('t'))?q.get('t'):'',d:q.get('d'),m:q.get('m')};
-  if(p.m!==MAP){hint('Deze afspraak hoort bij een andere versie van de kaart',5000);return true}
-  if(!(p.x>=0&&p.y>=0&&p.x<=img.width&&p.y<=img.height)||!/^\d{4}-\d\d-\d\d$/.test(p.d))return false;
+  const doel=[PISTE,BOVEN].find(k=>k.id===p.m);
+  if(!doel){hint('Deze afspraak hoort bij een andere versie van de kaart',5000);return true}
+  if(!(p.x>=0&&p.y>=0&&p.x<=(doel===PISTE?3150:3588)&&p.y<=(doel===PISTE?1772:1590))||!/^\d{4}-\d\d-\d\d$/.test(p.d))return false;
   if(p.d!==day()){hint(`Deze afspraak was voor ${p.d.split('-').reverse().slice(0,2).join('-')}`,5000);return true}
   const had=pins.find(o=>o.x===p.x&&o.y===p.y&&o.n===p.n&&o.t===p.t);if(!had){pins.push(p);savePins()}
-  $('sheet').hidden=true;draft=open=null;renderPins();look(p,Math.max(s,H/900));hint('');return true;
+  $('sheet').hidden=true;draft=open=null;toon(doel,false).then(()=>{renderPins();look(p,Math.max(s,H/900));hint('')});return true;
 }
 $('paste').onclick=async()=>{
   try{if(!readPin(await navigator.clipboard.readText()))hint('Kopieer eerst het WhatsApp-bericht met de afspraak',4000)}
   catch{hint('Plakken lukte niet. Geef toestemming en probeer opnieuw.',4000)}
 };
 function fromLink(){if(location.hash.length>1&&readPin(location.hash))history.replaceState(null,'',location.pathname)}
+// --- Kaart van bovenaf met eigen plek ---
+let data=null,laden=null,zlabels=null,zs=0,ik=null,gps=null,centreer=false;
+const KL={g:'#12964a',b:'#1272d6',r:'#e02424',k:'#111',x:'#7a7f88'};
+function laad(){return laden??=(async()=>{
+  const j=fetch('vc.json').then(r=>{if(!r.ok)throw 0;return r.json()});BOVEN.img.src='vc.jpg';
+  const [d]=await Promise.all([j,BOVEN.img.decode()]);
+  for(const l of [...d.pistes,...d.lifts]){const q=l.q=[];for(let i=0;i<l.p.length;i+=2)q.push([l.p[i],l.p[i+1]]);
+    l.path=new Path2D();q.forEach((a,i)=>i?l.path.lineTo(...a):l.path.moveTo(...a));
+    l.len=[0];for(let i=1;i<q.length;i++)l.len.push(l.len[i-1]+Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]))}
+  data=d})().catch(e=>{laden=null;throw e})}
+async function toon(k,plek=true){
+  if(k===kaart){if(k===BOVEN&&plek)startGps();return}
+  if(k===BOVEN){try{$('wissel').disabled=true;await laad()}catch{hint('De kaart laden lukte niet. Probeer het met internet opnieuw.',4000);return}finally{$('wissel').disabled=false}}
+  hint('');cancelAnimationFrame(anim);if(s)save();if(!$('sheet').hidden)closeSheet();
+  kaart=k;img=k.img;s=0;size();const b=k===BOVEN;
+  $('wissel').textContent=b?'Pistekaart':'Waar ben ik?';$('volg').hidden=$('bron').hidden=!b;
+  c.setAttribute('aria-label',b?'Kaart van bovenaf van Val Cenis':'Pistekaart van Val Cenis');
+  if(b&&plek)startGps();if(!b)stopGps();renderPins();draw();
+}
+$('wissel').onclick=()=>toon(kaart===PISTE?BOVEN:PISTE);
+$('volg').onclick=()=>{centreer=true;if(ik&&gps!==null)naarMij();else startGps()};
+function vanGps(lat,lon){
+  let X=(lon+180)/360*data.N-data.L,Y=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*data.N-data.T;
+  return [(data.W-X)*data.k,(data.H-Y)*data.k]; // zuiden boven, net als de pistekaart
+}
+function punt(l,m){let i=1;while(i<l.len.length-1&&l.len[i]<m)i++;const a=l.q[i-1],b=l.q[i],f=(m-l.len[i-1])/((l.len[i]-l.len[i-1])||1);return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+function labels(){ // namen die bij deze zoom passen, zonder overlap
+  const bezet=[],uit=[];
+  const plaats=(t,X,Y,h,px,w,soort,kl)=>{
+    const n=Math.max(1,Math.ceil(w/px)),d=[];for(let i=0;i<=n;i++){const o=(i/n-.5)*w;d.push([X*s+Math.cos(h)*o,Y*s+Math.sin(h)*o,px*.62])}
+    for(const e of d)for(const b of bezet)if(Math.hypot(e[0]-b[0],e[1]-b[1])<e[2]+b[2])return false;
+    bezet.push(...d);uit.push({t,X,Y,h,px,w,soort,kl});return true};
+  const breed=(t,px,f='700')=>{g.font=`${f} ${px}px system-ui,sans-serif`;return g.measureText(t).width};
+  for(const p of data.poi)if(p.l===1||s>1.5){const o=p.k==='w'&&s<.9;if(!o)plaats(p,p.p[0],p.p[1],0,p.l===1?24:20,1,'poi')}
+  for(const p of data.plaats)plaats(p.n,...p.p,0,17,breed(p.n,17),'plaats');
+  const lijn=(l,px,soort,kl)=>{const w=breed(l.n,px)+(soort==='lift'?12:0),L=l.len.at(-1);if(L*s<w*(soort==='lift'?.75:1.05))return false;
+    for(const f of[.5,.36,.64,.24,.76]){const m=L*f,e=Math.min(L*.2,w/2/s),a=punt(l,Math.max(0,m-e)),b=punt(l,Math.min(L,m+e));let h=Math.atan2(b[1]-a[1],b[0]-a[0]);if(h>Math.PI/2)h-=Math.PI;if(h<=-Math.PI/2)h+=Math.PI;
+      if(plaats(l.n,...punt(l,m),h,px,w,soort,kl))return true}return false};
+  for(const l of [...data.lifts].filter(l=>l.n&&!l.k).sort((a,b)=>b.len.at(-1)-a.len.at(-1)))lijn(l,12,'lift');
+  const gehad={};for(const l of [...data.pistes].filter(l=>l.n).sort((a,b)=>b.len.at(-1)-a.len.at(-1))){const m=s>1.6?3:1;if((gehad[l.n+l.c]||0)<m&&lijn(l,13,'piste',KL[l.c]))gehad[l.n+l.c]=(gehad[l.n+l.c]||0)+1}
+  if(s>1.5)for(const p of data.poi)if(p.k!=='w'){const w=breed(p.n,12,'600');plaats(p.n,p.p[0],p.p[1]+22/s,0,12,w,'naam')}
+  return uit;
+}
+function tekenBoven(){
+  if(!data)return;
+  if(zs!==s){zlabels=labels();zs=s}
+  const dik=Math.min(5.5,Math.max(2.2,2.2+s*1.6));
+  g.save();g.translate(x,y);g.scale(s,s);g.lineCap=g.lineJoin='round';
+  g.strokeStyle='#fff';g.lineWidth=(dik+2.6)/s;for(const l of data.pistes)g.stroke(l.path);
+  g.lineWidth=dik/s;for(const l of data.pistes){g.strokeStyle=KL[l.c];g.setLineDash(l.c==='x'?[8/s,7/s]:[]);g.stroke(l.path)}
+  g.setLineDash([]);g.strokeStyle='#222';for(const l of data.lifts){g.lineWidth=(l.k?1.5:2.4)/s;g.stroke(l.path)}
+  g.restore();
+  g.fillStyle='#fff';g.strokeStyle='#222';g.lineWidth=2;for(const l of data.lifts)if(!l.k)for(const q of[l.q[0],l.q.at(-1)]){g.beginPath();g.arc(x+q[0]*s,y+q[1]*s,3.6,0,7);g.fill();g.stroke()}
+  g.textAlign='center';g.textBaseline='middle';
+  for(const l of zlabels){
+    const X=x+l.X*s,Y=y+l.Y*s;if(X<-150||X>W+150||Y<-150||Y>H+150)continue;
+    if(l.soort==='poi'){icoon(l.t.k,X,Y,l.px/2);continue}
+    g.save();g.translate(X,Y);g.rotate(l.h);g.font=`${l.soort==='naam'?600:700} ${l.px}px system-ui,sans-serif`;
+    if(l.soort==='lift'){g.fillStyle='#222';g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.roundRect?g.roundRect(-l.w/2,-9,l.w,18,5):g.rect(-l.w/2,-9,l.w,18);g.fill();g.stroke();g.fillStyle='#fff'}
+    else{g.lineJoin='round';g.strokeStyle='#fff';g.lineWidth=4;g.strokeText(l.t,0,0);g.fillStyle=l.kl||'#12305a'}
+    g.fillText(l.t,0,.5);g.restore();
+  }
+  if(ik){
+    const X=x+ik.p[0]*s,Y=y+ik.p[1]*s,R=ik.acc/data.res*s;
+    if(R>14){g.beginPath();g.arc(X,Y,R,0,7);g.fillStyle='#1a73ff2b';g.fill();g.strokeStyle='#1a73ff80';g.lineWidth=1;g.stroke()}
+    const oud=Date.now()-ik.t>60000;g.beginPath();g.arc(X,Y,10,0,7);g.fillStyle=oud?'#7a7f88':'#1a73ff';g.shadowColor='#0008';g.shadowBlur=6;g.fill();g.shadowBlur=0;g.strokeStyle='#fff';g.lineWidth=3.5;g.stroke();
+  }
+  // noordpijl
+  g.fillStyle='#12305a';g.strokeStyle='#fff';g.lineWidth=4;g.font='700 14px system-ui,sans-serif';const nx=W-22,ny=top0+66;
+  g.beginPath();g.moveTo(nx,ny+12);g.lineTo(nx-7,ny-4);g.lineTo(nx+7,ny-4);g.closePath();g.stroke();g.fill();g.strokeText('N',nx,ny+22);g.fillText('N',nx,ny+22);
+}
+function icoon(k,X,Y,r){
+  g.save();g.translate(X,Y);g.beginPath();g.arc(0,0,r,0,7);g.fillStyle={r:'#d9480f',h:'#fff',w:'#12305a',v:'#0b7285'}[k];g.fill();g.strokeStyle=k==='h'?'#c8102e':'#fff';g.lineWidth=2;g.stroke();
+  if(k==='h'){g.fillStyle='#c8102e';g.fillRect(-r*.18,-r*.6,r*.36,r*1.2);g.fillRect(-r*.6,-r*.18,r*1.2,r*.36)}
+  else if(k==='w'){g.fillStyle='#fff';g.font=`700 ${r*.85}px system-ui,sans-serif`;g.fillText('WC',0,.5)}
+  else{g.scale(r/12,r/12);g.strokeStyle='#fff';g.lineWidth=1.7;g.lineCap='round';g.beginPath();
+    if(k==='r'){for(const o of[-5,-3,-1]){g.moveTo(o,-6.5);g.lineTo(o,-2.5)}g.moveTo(-5,-2.5);g.lineTo(-1,-2.5);g.moveTo(-3,-2.5);g.lineTo(-3,6.5);g.moveTo(3.5,6.5);g.lineTo(3.5,-6.5);g.quadraticCurveTo(6.5,-3,5.5,.5);g.lineTo(3.5,.5)}
+    else{g.moveTo(-7,0);g.quadraticCurveTo(0,-7,7,0);g.quadraticCurveTo(0,7,-7,0);g.moveTo(2,0);g.arc(0,0,2,0,7)}g.stroke()}
+  g.restore();
+}
+function tikPunt(X,Y){
+  let b=null,m=26;for(const l of zlabels||[])if(l.soort==='poi'){const d=Math.hypot(x+l.X*s-X,y+l.Y*s-Y);if(d<m){m=d;b=l.t}}
+  if(b)hint(b.n,3000);return !!b;
+}
+function dichtbij(p,acc){ // dichtstbijzijnde piste of lift binnen redelijke afstand
+  let b=null,m=Math.min(80,Math.max(30,acc))/data.res;
+  for(const [lijst,w] of[[data.pistes,'piste'],[data.lifts,'lift']])for(const l of lijst){if(!l.n)continue;
+    for(let i=1;i<l.q.length;i++){const[a0,a1]=l.q[i-1],[b0,b1]=l.q[i],dx=b0-a0,dy=b1-a1,f=Math.max(0,Math.min(1,((p[0]-a0)*dx+(p[1]-a1)*dy)/((dx*dx+dy*dy)||1))),d=Math.hypot(p[0]-a0-dx*f,p[1]-a1-dy*f);if(d<m){m=d;b=`Bij ${w} ${l.n}`}}}
+  return b;
+}
+function plekTekst(t){$('plek').textContent=t;$('plek').hidden=!t}
+function naarMij(){if(!ik)return;centreer=false;if(!ik.binnen){return}centre(Math.max(s,1.1),...ik.p);save()}
+function startGps(){
+  if(gps!==null)return;
+  if(!navigator.geolocation){plekTekst('Dit toestel geeft geen locatie door');return}
+  if(!ik)centreer=true;plekTekst('Je plek zoeken…');
+  gps=navigator.geolocation.watchPosition(o=>{
+    const {latitude:la,longitude:lo,accuracy:acc}=o.coords,p=vanGps(la,lo),b=data.b;
+    ik={p,acc,t:Date.now(),binnen:lo>b[0]&&lo<b[2]&&la>b[1]&&la<b[3]};
+    if(ik.binnen){if(centreer)naarMij();plekTekst(`${dichtbij(p,acc)||'Je bent hier'} · ±${Math.max(5,Math.round(acc/5)*5)} m`)}
+    else{centreer=false;plekTekst('Je bent nu niet in Val Cenis')}
+    draw();
+  },e=>{
+    if(e.code===1){stopGps();plekTekst('Geen toegang tot je locatie. Zet dit aan bij de instellingen van je telefoon.')}
+    else if(!ik||Date.now()-ik.t>30000){plekTekst(ik?'Geen gps. Dit is je laatste plek.':'Nog geen gps-signaal. Ga even buiten staan.');draw()}
+  },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+function stopGps(){if(gps!==null)navigator.geolocation.clearWatch(gps);gps=null;plekTekst('')}
+// gps uit zodra de app niet in beeld is: spaart batterij
+document.addEventListener('visibilitychange',()=>{if(kaart!==BOVEN)return;if(document.hidden)stopGps();else startGps()});
 addEventListener('hashchange',fromLink);addEventListener('contextmenu',e=>{if(e.target===c)e.preventDefault()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pins.some(p=>p.d!==day())){pins=pins.filter(p=>p.d===day());savePins();renderPins()}});
 addEventListener('resize',size);addEventListener('pagehide',()=>s&&save());
-img.onload=()=>{size();renderPins();fromLink();if($('tip').hidden&&!store.get('held')&&$('hint').hidden)hint('Houd je vinger op de kaart om af te spreken',4500)};img.src='kaart.jpg';size();
+PISTE.img.onload=()=>{size();renderPins();fromLink();if($('tip').hidden&&!store.get('held')&&$('hint').hidden)hint('Houd je vinger op de kaart om af te spreken',4500)};PISTE.img.src='kaart.jpg';size();
 
 $('how').textContent=ios?'Zet op je beginscherm: tik in Safari op Deel en kies "Zet op beginscherm". Open de app daarna één keer met internet.':'Zet op je beginscherm: open het browsermenu (⋮) en kies "Toevoegen aan startscherm" of "App installeren".';
 if(!app&&!store.get('tip'))$('tip').hidden=false;
